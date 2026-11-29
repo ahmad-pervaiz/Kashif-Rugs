@@ -25,4 +25,4 @@ Use the pull request template to explain the problem, resulting behavior, verifi
 
 Maintainers should require the `verify` CI job and review approval on `main`, block force pushes/deletion, and enable available secret scanning and push protection. These settings must be configured in GitHub; this document does not activate them. Dependabot checks root, backend, frontend and Actions dependencies weekly.
 
-CI runs backend regression tests, builds the frontend and exercises mocked browser flows. Failure traces and screenshots are retained for seven days. Passing CI does not verify live payments or production infrastructure.
+The prepared CI workflow runs backend regression tests, builds the frontend and exercises mocked browser flows, retaining failure artifacts for seven days. It remains on local branch `chore/project-maintenance-ci` because publishing workflow files requires additional GitHub authorization. After authorization, restore `.github/workflows/ci.yml` from that branch into a focused commit and push it for review. Until then, run the checks above locally. Passing checks does not verify live payments or production infrastructure.

@@ -19,7 +19,7 @@ frontend/
   src/services/     API clients and image URLs
   tests/            Playwright browser flows
   public/           Bundled storefront photos and favicon
-.github/            CI, Dependabot and pull request template
+.github/            Dependabot and pull request template
 docs/               Implementation status, admin setup and UI verification
 compose.yaml        Persistent local MongoDB
 ```
@@ -63,7 +63,7 @@ cd ..
 npm run test:ui
 ```
 
-On Linux with Chrome installed, `CHROME_PATH=/usr/bin/google-chrome npm run test:ui` avoids a browser download. Backend tests stub database calls; browser tests mock API responses. Neither suite requires real credentials or a running database. CI runs tests and the production build on pull requests and development branches.
+On Linux with Chrome installed, `CHROME_PATH=/usr/bin/google-chrome npm run test:ui` avoids a browser download. Backend tests stub database calls; browser tests mock API responses. Neither suite requires real credentials or a running database. Run these checks locally before review. The prepared CI workflow is pending GitHub workflow authorization.
 
 ## Contributing and status
 
