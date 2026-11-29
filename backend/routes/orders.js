@@ -44,9 +44,16 @@ router.post('/', rateLimit(10), async (req, res) => {
     }
 
     if (!Array.isArray(items) || items.length > 50) return res.status(400).json({ message: 'Invalid cart' });
+    const rugIds = new Set();
+    for (const item of items) {
+      if (!item || typeof item.carpet !== 'string' || !/^[a-f\d]{24}$/i.test(item.carpet)) return res.status(400).json({ message: 'Invalid rug' });
+      if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 100) return res.status(400).json({ message: 'Invalid quantity' });
+      const rugId = item.carpet.toLowerCase();
+      if (rugIds.has(rugId)) return res.status(400).json({ message: 'Each rug must appear only once in the cart' });
+      rugIds.add(rugId);
+    }
     const pricedItems = [];
     for (const item of items) {
-      if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 100) return res.status(400).json({ message: 'Invalid quantity' });
       const rug = await Carpet.findById(item.carpet);
       if (!rug) return res.status(400).json({ message: 'A rug is no longer available' });
       pricedItems.push({ carpet: rug._id, quantity: item.quantity, price: rug.price });
