@@ -33,6 +33,23 @@ test('order routes keep customer data private and ignore client supplied prices'
     body.items[0].quantity = -1;
     const invalid = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     assert.equal(invalid.status, 400);
+    // Reject the entire malformed cart before looking up products or saving an order.
+    let invalidLookups = 0;
+    Carpet.findById = async () => { invalidLookups++; return null; };
+    stored = undefined;
+    const rugId = body.items[0].carpet;
+    for (const items of [
+      [{ carpet: rugId, quantity: 100 }, { carpet: rugId.toUpperCase(), quantity: 1 }],
+      [null],
+      [{ carpet: 'not-an-id', quantity: 1 }],
+      [{ carpet: rugId, quantity: 1.5 }],
+      [{ carpet: rugId, quantity: 101 }],
+    ]) {
+      const rejected = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, items }) });
+      assert.equal(rejected.status, 400);
+      assert.equal(stored, undefined);
+      assert.equal(invalidLookups, 0, 'Invalid carts must not query products');
+    }
   } finally {
     Carpet.findById = oldFind; Order.prototype.save = oldSave; Order.findById = oldOrderFind;
     if (oldToken === undefined) delete process.env.ADMIN_ACCOUNTS; else process.env.ADMIN_ACCOUNTS = oldToken;
