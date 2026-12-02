@@ -29,11 +29,11 @@ test('light/dark toggle updates surfaces and survives refresh and navigation', a
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
-test('system preference is used initially and explicit preference takes priority', async ({ page }) => {
+test('first visit uses the light storefront and saved dark preference takes priority', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' }); await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.getByRole('button', { name: 'Switch to light mode' }).click();
-  await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+  await page.reload(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
 test('theme and shopping remain usable with blocked browser storage', async ({ page }) => {
@@ -129,4 +129,70 @@ test('admin editor keeps desktop uploads and country-specific categories usable 
   await expect.poll(() => uploaded).toContain('Afghanistan');
   expect(uploaded).toContain('KILLIM'); expect(uploaded).toContain('test-rug.png');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+const publishedReviews = [
+  { _id: 'review-1', name: 'Amina', rating: 5, comment: 'Beautiful texture and carefully finished edges.', createdAt: '2026-01-10T10:00:00Z' },
+  { _id: 'review-2', name: 'Sam', rating: 3, comment: 'The pattern works well in our living room.', createdAt: '2026-02-12T10:00:00Z' },
+];
+
+test('published reviews show honest summaries, sorting and rating filters', async ({ page }) => {
+  await mockCatalog(page);
+  await page.route('**/api/carpets/*/reviews', route => route.fulfill({ json: publishedReviews }));
+  await page.goto('/carpets/' + rugs[0]._id);
+  const reviews = page.getByRole('region', { name: 'Little details. Real opinions.' });
+  await expect(reviews.getByText('Based on 2 published reviews')).toBeVisible();
+  await expect(reviews.locator('.rating-score')).toHaveText('4.0/ 5');
+  await expect(reviews.locator('.review-card').first()).toContainText('Sam');
+  await reviews.getByLabel('Sort reviews').selectOption('highest');
+  await expect(reviews.locator('.review-card').first()).toContainText('Amina');
+  await reviews.getByRole('combobox', { name: 'Rating', exact: true }).selectOption('1');
+  await expect(reviews.getByText('No reviews with this rating yet. Try another rating.')).toBeVisible();
+  await reviews.getByRole('combobox', { name: 'Rating', exact: true }).selectOption('all');
+  await page.screenshot({ path: '/tmp/kashif-modern-product-reviews.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await reviews.getByRole('button', { name: 'Write a review', exact: true }).click();
+  await expect(reviews.getByLabel('Display name')).toBeFocused();
+  await noOverflow(page);
+  await page.screenshot({ path: '/tmp/kashif-modern-reviews-mobile.png', fullPage: true });
+});
+
+test('review submission retains failed input and confirms moderation without publishing locally', async ({ page }) => {
+  await mockCatalog(page);
+  let attempts = 0;
+  await page.route('**/api/carpets/*/reviews', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [] });
+    expect(route.request().postDataJSON()).toEqual({ name: 'Test Reviewer', rating: 4, comment: 'Thoughtful craftsmanship.' });
+    attempts++;
+    if (attempts === 1) return route.fulfill({ status: 503, json: { message: 'Please try again shortly.' } });
+    return route.fulfill({ status: 201, json: { message: 'Awaiting moderation' } });
+  });
+  await page.goto('/carpets/' + rugs[0]._id);
+  await page.getByRole('button', { name: 'Write a review', exact: true }).click();
+  await page.getByLabel('Display name').fill('Test Reviewer');
+  await page.getByRole('radio', { name: '4 stars', exact: true }).check();
+  await page.getByLabel('Your review', { exact: true }).fill('Thoughtful craftsmanship.');
+  await page.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Please try again shortly.');
+  await expect(page.getByLabel('Your review', { exact: true })).toHaveValue('Thoughtful craftsmanship.');
+  await page.getByRole('button', { name: 'Submit review', exact: true }).click();
+  await expect(page.getByText('Thank you for sharing.', { exact: false })).toBeVisible();
+  await expect(page.locator('.review-card')).toHaveCount(0);
+  await expect(page.getByText('No ratings yet', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Display name')).toHaveValue('');
+});
+
+test('review load failures can be retried without claiming there are no reviews', async ({ page }) => {
+  await mockCatalog(page);
+  let unavailable = true;
+  await page.route('**/api/carpets/*/reviews', route => {
+    return unavailable ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: publishedReviews });
+  });
+  await page.goto('/carpets/' + rugs[0]._id);
+  await expect(page.getByText('Reviews could not be loaded. Please try again.')).toBeVisible();
+  await expect(page.getByText('No ratings yet', { exact: true })).toHaveCount(0);
+  unavailable = false;
+  await page.getByRole('button', { name: 'Retry reviews' }).click();
+  await expect(page.locator('.review-card')).toHaveCount(2);
 });
